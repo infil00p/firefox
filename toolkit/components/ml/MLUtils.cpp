@@ -106,4 +106,13 @@ NS_IMETHODIMP MLUtils::CanUseLlamaCpp(bool* _retval) {
   return NS_OK;
 }
 
+NS_IMETHODIMP MLUtils::CanUseOnnxNative(bool * _retval) {
+#if defined(ONNX_RUNTIME) && !defined(MOZ_WIDGET_ANDROID)
+  *_retval = true;
+#else
+  *_retval = false;
+#endif
+  return NS_OK;
+}
+
 }  // namespace mozilla::ml

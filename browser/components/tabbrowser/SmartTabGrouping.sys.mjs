@@ -120,8 +120,8 @@ export const SMART_TAB_GROUPING_CONFIG = {
     taskName: ML_TASK_FEATURE_EXTRACTION,
     featureId: STG_EMBEDDING_FEATURE_ID,
     engineId: FEATURES[STG_EMBEDDING_FEATURE_ID].engineId,
-    backend: "onnx-native",
-    fallbackBackend: "onnx",
+    backend: "best-onnx",
+
   },
   topicGeneration: {
     dtype: "q8",
@@ -129,8 +129,7 @@ export const SMART_TAB_GROUPING_CONFIG = {
     taskName: ML_TASK_TEXT2TEXT,
     featureId: STG_TOPIC_FEATURE_ID,
     engineId: FEATURES[STG_TOPIC_FEATURE_ID].engineId,
-    backend: "onnx-native",
-    fallbackBackend: "onnx",
+    backend: "best-onnx",
   },
   dataConfig: {
     titleKey: "label",
@@ -1037,8 +1036,7 @@ export class SmartTabGroupingManager extends AIFeature {
       timeoutMS,
       modelId,
       modelRevision,
-      backend,
-      fallbackBackend,
+      backend
     } = engineConfig;
     let initData = {
       featureId,
@@ -1052,20 +1050,8 @@ export class SmartTabGroupingManager extends AIFeature {
     };
 
     initData = SmartTabGroupingManager.getUpdatedInitData(initData, featureId);
-    let engine;
-    try {
-      engine = await createEngine(initData, progressCallback);
-      this.backend = backend;
-    } catch (e) {
-      engine = await createEngine(
-        {
-          ...initData,
-          backend: fallbackBackend,
-        },
-        progressCallback
-      );
-      this.backend = fallbackBackend;
-    }
+    const engine = await createEngine(initData, progressCallback);
+    this.backend = lazy.MLEngineParent.chooseBestBackend(backend);
     return engine;
   }
 
@@ -1579,7 +1565,7 @@ export class SmartTabGroupingManager extends AIFeature {
       model_revision: topicEngineConfig.modelRevision || "",
       id,
       label_reason: labelReason,
-      backend: this.backend || "onnx-native",
+      backend: this.backend || "best-onnx",
     });
     this.labelReason = LABEL_REASONS.DEFAULT;
   }
@@ -1588,7 +1574,7 @@ export class SmartTabGroupingManager extends AIFeature {
    * Generates glean metrics for ml smart tab label / topic.
    * This is currently called when the user saves or cancels the "suggest other tabs" flow
    *
-   * @param {string} action "save" or "cancel"
+   * @param {string} action "save" or "cantcel"
    * @param {number} numTabsInWindow Number of tabs in the current window
    * @param {number} numTabsInGroup Number of tabs in the current group
    * @param {number} numTabsSuggested Number of tabs suggested by the model
@@ -1616,7 +1602,7 @@ export class SmartTabGroupingManager extends AIFeature {
       tabs_removed: numTabsRemoved,
       model_revision: embeddingEngineConfig.modelRevision || "",
       id,
-      backend: this.backend || "onnx-native",
+      backend: this.backend || "best-onnx",
     });
   }
 

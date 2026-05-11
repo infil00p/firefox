@@ -26,6 +26,7 @@ export const BACKENDS = Object.freeze({
   onnxNative: "onnx-native",
   llamaCpp: "llama.cpp",
   bestLlama: "best-llama",
+  bestOnnx: "best-onnx",
   openai: "openai",
   staticEmbeddings: "static-embeddings",
 });
