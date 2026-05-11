@@ -4,6 +4,12 @@
 
 #include "MLUtils.h"
 
+#include <prlink.h>
+
+#include "mozilla/Atomics.h"
+#include "mozilla/FileUtils.h"
+#include "nsIFile.h"
+#include "nsXPCOMPrivate.h"
 #include "prsystem.h"
 #include <sys/types.h>
 #include "nsSystemInfo.h"
@@ -21,6 +27,55 @@
 #include "mozilla/SSE.h"
 
 namespace mozilla::ml {
+
+#if defined(ONNX_RUNTIME) && !defined(MOZ_WIDGET_ANDROID)
+namespace {
+
+// Free function so its address can be cast to PRFuncPtr (member function
+// pointers can't be). Used to identify the library this code is compiled
+// into (libxul) when calling GetLibraryFilePathname. Also performs the
+// probe itself.
+bool ProbeLibOnnxRuntime() {
+#  ifdef XP_WIN
+  mozilla::PathString path = mozilla::GetLibraryFilePathname(
+      LXUL_DLL, (PRFuncPtr)&ProbeLibOnnxRuntime);
+#  else
+  mozilla::PathString path = mozilla::GetLibraryFilePathname(
+      XUL_DLL, (PRFuncPtr)&ProbeLibOnnxRuntime);
+#  endif
+
+  if (path.IsEmpty()) {
+    return false;
+  }
+
+  nsCOMPtr<nsIFile> libFile;
+  if (NS_FAILED(NS_NewPathStringLocalFile(path, getter_AddRefs(libFile))) ||
+      NS_FAILED(libFile->SetNativeLeafName(
+          MOZ_DLL_PREFIX "onnxruntime" MOZ_DLL_SUFFIX ""_ns))) {
+    return false;
+  }
+
+  PRLibSpec lspec;
+  mozilla::PathString nativePath = libFile->NativePath();
+#  ifdef XP_WIN
+  lspec.type = PR_LibSpec_PathnameU;
+  lspec.value.pathname_u = nativePath.get();
+#  else
+  lspec.type = PR_LibSpec_Pathname;
+  lspec.value.pathname = nativePath.get();
+#  endif
+
+  PRLibrary* handle = PR_LoadLibraryWithFlags(lspec, PR_LD_NOW | PR_LD_LOCAL);
+  if (!handle) {
+    return false;
+  }
+
+  PR_UnloadLibrary(handle);
+  return true;
+}
+
+}  // namespace
+#endif
 
 NS_IMPL_ISUPPORTS(MLUtils, nsIMLUtils)
 
@@ -104,6 +159,39 @@ NS_IMETHODIMP MLUtils::CanUseLlamaCpp(bool* _retval) {
 #endif
 
   return NS_OK;
+}
+
+NS_IMETHODIMP MLUtils::CanUseOnnxNative(bool* _retval) {
+  // ONNX_RUNTIME is defined at build time when a prebuilt onnxruntime is
+  // bootstrapped for this target (see toolkit/moz.configure). The artifact-
+  // build path defines it whenever a toolchain task exists in
+  // taskcluster/kinds/toolchain/onnx.yml; Android tasks are declared there
+  // but no Android build kind currently fetches them, so the .so doesn't
+  // actually ship on Android. Exclude Android explicitly until that's
+  // untangled.
+  //
+  // The compile-time define says we should have shipped libonnxruntime, but
+  // it may be missing or unloadable (broken install, removed by an admin,
+  // arch mismatch). Probe by actually attempting to load it once per
+  // process and cache the result. This matches what GetOrtAPI does at first
+  // inference time, so if the load fails here it would have failed there
+  // too.
+#if !defined(ONNX_RUNTIME) || defined(MOZ_WIDGET_ANDROID)
+  *_retval = false;
+  return NS_OK;
+#else
+  static mozilla::Atomic<int> sCached(-1);
+  int cached = sCached;
+  if (cached != -1) {
+    *_retval = cached == 1;
+    return NS_OK;
+  }
+
+  bool loadable = ProbeLibOnnxRuntime();
+  sCached = loadable ? 1 : 0;
+  *_retval = loadable;
+  return NS_OK;
+#endif
 }
 
 }  // namespace mozilla::ml

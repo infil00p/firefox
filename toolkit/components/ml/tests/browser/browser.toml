@@ -8,6 +8,16 @@ support-files = [
 
 ["browser_ml_cache.js"]
 
+["browser_ml_can_use_onnx_native.js"]
+skip-if = [
+  "arch == 'x86'",
+  "asan",
+  "debug",
+  "os == 'android'",
+  "tsan",
+  "verify",
+]
+
 ["browser_ml_cluster_algos.js"]
 
 ["browser_ml_embeddings_generator.js"]

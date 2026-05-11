@@ -34,6 +34,10 @@ XPIDL_SOURCES += ["nsIMLUtils.idl"]
 UNIFIED_SOURCES += ["MLUtils.cpp"]
 EXPORTS.mozilla.ml += ["MLUtils.h"]
 
+LOCAL_INCLUDES += [
+    "/xpcom/build",
+]
+
 with Files("docs/**"):
     SCHEDULES.exclusive = ["docs"]
 

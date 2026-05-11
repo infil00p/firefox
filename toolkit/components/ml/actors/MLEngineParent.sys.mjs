@@ -665,6 +665,15 @@ export class MLEngineParent extends JSProcessActorParent {
       lazy.console.debug(
         `The best available llama backend detected for this machine is ${bestBackend}`
       );
+    } else if (backend == lazy.BACKENDS.bestOnnx) {
+      bestBackend = lazy.BACKENDS.onnx;
+      if (lazy.mlUtils?.canUseOnnxNative()) {
+        bestBackend = lazy.BACKENDS.onnxNative;
+      }
+
+      lazy.console.debug(
+        `The best available onnx backend for this machine is ${bestBackend}`
+      );
     }
 
     ChromeUtils.addProfilerMarker(
